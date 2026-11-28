@@ -2,36 +2,39 @@
 {% block title %}Student dashboard{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div>
-    <p class="eyebrow">Student dashboard</p>
-    <h1>Hi, {{ user.first_name }}.</h1>
-    <p class="muted">Here's where your Focus One task and progress will show up.</p>
-  </div>
+  {% include "partials/icon.html" with name="book" %}
+  <h1>School</h1>
+  <p class="welcome">Hi, {{ user.first_name }}. Need to study for school?</p>
 </div>
 
-<section class="focus-card">
-  <p class="eyebrow">Focus One</p>
+<h2 class="section-label">Focus One</h2>
+<section class="card focus-card">
   <h2>No tasks yet</h2>
-  <p>Once you join a section and add tasks, UNA will show the single task you should start now.</p>
+  <p class="muted">Once you join a section and add tasks, UNA will show the single task you should start now.</p>
   <span class="badge-soon">Coming in the next phase</span>
 </section>
 
-<section class="grid-3">
-  <div class="card stat"><span class="stat-num">0</span><span class="stat-label">Sections joined</span></div>
-  <div class="card stat"><span class="stat-num">0</span><span class="stat-label">Pending tasks</span></div>
-  <div class="card stat"><span class="stat-num">0</span><span class="stat-label">Completed this week</span></div>
+<section class="card stats">
+  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Sections joined</span></div>
+  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Pending tasks</span></div>
+  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Completed this week</span></div>
 </section>
 
-<section class="grid-2">
-  <div class="card">
+<section class="card task-card">
+  {% include "partials/icon.html" with name="plus" %}
+  <div class="task-card-body">
     <h3>Join a section</h3>
-    <p class="muted">Enter the join code from your instructor to see their deadlines.</p>
-    <span class="badge-soon">Coming soon</span>
+    <p>Enter the join code from your instructor to see their deadlines.</p>
   </div>
-  <div class="card">
+  <span class="badge-soon">Coming soon</span>
+</section>
+
+<section class="card task-card">
+  {% include "partials/icon.html" with name="person" %}
+  <div class="task-card-body">
     <h3>My account</h3>
-    <p class="muted">Update your name, contact number, or photo.</p>
-    <a href="{% url 'profile' %}" class="btn btn-ghost btn-sm">View profile</a>
+    <p>Update your name, contact number, or photo.</p>
   </div>
+  <a href="{% url 'profile' %}" class="btn btn-ghost btn-sm">View profile</a>
 </section>
 {% endblock %}
