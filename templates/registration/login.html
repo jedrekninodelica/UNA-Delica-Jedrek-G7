@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Log in{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Log in</h1>
-  <p class="muted">No account? <a href="{% url 'signup' %}">Sign up</a></p>
+<div class="auth">
+  <div class="auth-head">
+    {% include "partials/logo.html" %}
+    <h1>Log in</h1>
+    <p>Enter your username to log in to UNA</p>
+  </div>
   <form method="post" novalidate>
     {% csrf_token %}
     {% include "partials/nonfield_errors.html" %}
@@ -12,5 +15,6 @@
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit" class="btn btn-block">Log in</button>
   </form>
+  <p class="auth-switch">No account? <a href="{% url 'signup' %}">Sign up</a></p>
 </div>
 {% endblock %}

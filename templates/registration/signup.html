@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Sign up{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Create your account</h1>
-  <p class="muted">Already registered? <a href="{% url 'login' %}">Log in</a></p>
+<div class="auth auth-wide">
+  <div class="auth-head">
+    {% include "partials/logo.html" %}
+    <h1>Create an account</h1>
+    <p>Enter your details to sign up for UNA</p>
+  </div>
   <form method="post" novalidate>
     {% csrf_token %}
     {% include "partials/nonfield_errors.html" %}
@@ -33,7 +36,8 @@
     {% include "partials/field.html" with field=form.course show_help=True %}
     {% include "partials/field.html" with field=form.password1 show_help=True %}
     {% include "partials/field.html" with field=form.password2 %}
-    <button type="submit" class="btn btn-block">Sign up</button>
+    <button type="submit" class="btn btn-block">Create your account</button>
   </form>
+  <p class="auth-switch">Already registered? <a href="{% url 'login' %}">Log in</a></p>
 </div>
 {% endblock %}
