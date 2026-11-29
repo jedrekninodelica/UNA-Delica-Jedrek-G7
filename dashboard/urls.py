@@ -23,6 +23,9 @@ urlpatterns = [
     path("student/sections/", views.StudentSectionsView.as_view(), name="student_sections"),
     path("student/deadlines/", views.StudentDeadlineListView.as_view(), name="student_deadlines"),
     path("student/deadlines/<int:pk>/add/", views.TaskFromDeadlineView.as_view(), name="task_from_deadline"),
+    # Student: Focus One
+    path("student/focus/", views.FocusOneView.as_view(), name="focus_one"),
+    path("student/focus/<int:pk>/skip/", views.FocusSkipView.as_view(), name="focus_skip"),
     # Student: tasks
     path("student/tasks/", views.TaskListView.as_view(), name="task_list"),
     path("student/tasks/new/", views.TaskCreateView.as_view(), name="task_create"),

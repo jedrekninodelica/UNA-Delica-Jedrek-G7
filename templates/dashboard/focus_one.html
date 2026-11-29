@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Focus One{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="focus-logo">{% include "partials/logo.html" %}</div>
+  {% if task %}
+    <p class="welcome">Do this first. {{ due_phrase }}</p>
+  {% else %}
+    <p class="welcome">Nothing to do right now.</p>
+  {% endif %}
+</div>
+
+{% if task %}
+  {% if started_over %}<p class="label-help center">You skipped everything, so here is the top task again.</p>{% endif %}
+  <section class="card focus-card focus-task">
+    <h2>{{ task.title }}</h2>
+    <p class="muted">
+      {% if task.section %}{{ task.section.course.course_code }} · {% endif %}Due {{ task.due_at|date:"D, M j, g:i A" }}
+      · {{ task.get_approachability_display }}
+    </p>
+    {% if task.notes %}<p class="small">{{ task.notes|linebreaksbr }}</p>{% endif %}
+    {% if task.status == "in_progress" %}<p><span class="type-tag type-quiz">In progress</span></p>{% endif %}
+
+    <div class="actions actions-center">
+      {% if task.status == "pending" %}
+        <form method="post" action="{% url 'task_status' task.pk 'start' %}" class="inline">
+          {% csrf_token %}<input type="hidden" name="from" value="focus">
+          <button class="btn">Start</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{% url 'task_status' task.pk 'complete' %}" class="inline">
+        {% csrf_token %}<input type="hidden" name="from" value="focus">
+        <button class="btn{% if task.status == 'pending' %} btn-ghost{% endif %}">Done</button>
+      </form>
+      {% if open_count > 1 %}
+        <form method="post" action="{% url 'focus_skip' task.pk %}" class="inline">
+          {% csrf_token %}<button class="btn btn-ghost">Skip</button>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+  <p class="center small back-link"><a class="link-on-blue" href="{% url 'task_list' %}">See all {{ open_count }} open task{{ open_count|pluralize }}</a></p>
+{% else %}
+  <section class="card focus-card">
+    <h2>All clear</h2>
+    <p class="muted">Add a task or a deadline from your sections, and UNA will pick the one to start first.</p>
+    <a href="{% url 'task_list' %}" class="btn">Go to tasks</a>
+  </section>
+{% endif %}
+{% endblock %}

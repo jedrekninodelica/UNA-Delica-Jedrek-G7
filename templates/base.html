@@ -20,7 +20,7 @@
         {% else %}
           <a href="{% url 'student_dashboard' %}" class="{% if request.resolver_match.url_name == 'student_dashboard' %}active{% endif %}">Dashboard</a>
           <a href="{% url 'student_sections' %}" class="{% if request.resolver_match.url_name == 'student_sections' %}active{% endif %}">Sections</a>
-          <span class="nav-soon" title="Coming in a later phase">Focus One</span>
+          <a href="{% url 'focus_one' %}" class="{% if 'focus' in request.resolver_match.url_name %}active{% endif %}">Focus One</a>
           <a href="{% url 'task_list' %}" class="{% if 'task' in request.resolver_match.url_name %}active{% endif %}">Tasks</a>
           <a href="{% url 'student_deadlines' %}" class="{% if request.resolver_match.url_name == 'student_deadlines' %}active{% endif %}">Deadlines</a>
         {% endif %}
