@@ -15,7 +15,7 @@
 </section>
 
 <section class="card stats">
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Sections joined</span></div>
+  <div class="stat"><span class="stat-num">{{ section_count }}</span><span class="stat-label">Sections joined</span></div>
   <div class="stat"><span class="stat-num">0</span><span class="stat-label">Pending tasks</span></div>
   <div class="stat"><span class="stat-num">0</span><span class="stat-label">Completed this week</span></div>
 </section>
@@ -26,7 +26,7 @@
     <h3>Join a section</h3>
     <p>Enter the join code from your instructor to see their deadlines.</p>
   </div>
-  <span class="badge-soon">Coming soon</span>
+  <a href="{% url 'student_sections' %}" class="btn btn-sm">Join</a>
 </section>
 
 <section class="card task-card">

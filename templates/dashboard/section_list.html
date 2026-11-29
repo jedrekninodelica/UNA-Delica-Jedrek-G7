@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}My sections{% endblock %}
+{% block content %}
+<div class="page-head">
+  {% include "partials/icon.html" with name="people" %}
+  <h1>My sections</h1>
+  <a href="{% url 'section_create' %}" class="btn btn-white">New section</a>
+</div>
+
+{% for section in sections %}
+  <a href="{% url 'section_detail' section.pk %}" class="card task-card">
+    {% include "partials/icon.html" with name="book" %}
+    <div class="task-card-body">
+      <h3>{{ section.course.course_code }} · {{ section.section_name }}</h3>
+      <p>{{ section.course.course_title }} · {{ section.term }}</p>
+    </div>
+    <span class="badge-soon">{% if section.is_active %}{{ section.student_count }} student{{ section.student_count|pluralize }}{% else %}Archived{% endif %}</span>
+  </a>
+{% empty %}
+  <div class="card focus-card">
+    <h2>No sections yet</h2>
+    <p class="muted">Create a section to get a join code for your students.</p>
+  </div>
+{% endfor %}
+{% endblock %}

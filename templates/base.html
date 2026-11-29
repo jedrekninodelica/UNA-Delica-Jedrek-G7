@@ -15,10 +15,11 @@
       <nav class="nav">
         {% if user.is_instructor %}
           <a href="{% url 'instructor_dashboard' %}" class="{% if request.resolver_match.url_name == 'instructor_dashboard' %}active{% endif %}">Dashboard</a>
-          <span class="nav-soon" title="Coming in a later phase">Sections</span>
+          <a href="{% url 'section_list' %}" class="{% if 'section' in request.resolver_match.url_name or request.resolver_match.url_name == 'course_create' %}active{% endif %}">Sections</a>
           <span class="nav-soon" title="Coming in a later phase">Deadlines</span>
         {% else %}
           <a href="{% url 'student_dashboard' %}" class="{% if request.resolver_match.url_name == 'student_dashboard' %}active{% endif %}">Dashboard</a>
+          <a href="{% url 'student_sections' %}" class="{% if request.resolver_match.url_name == 'student_sections' %}active{% endif %}">Sections</a>
           <span class="nav-soon" title="Coming in a later phase">Focus One</span>
           <span class="nav-soon" title="Coming in a later phase">Tasks</span>
         {% endif %}

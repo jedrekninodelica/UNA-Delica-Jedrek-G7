@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ section }}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ section.course.course_code }} · {{ section.section_name }}</h1>
+  <p class="muted">{{ section.course.course_title }}</p>
+
+  <div class="join-code">
+    <span class="stat-label">Join code</span>
+    <span class="join-code-value">{{ section.join_code }}</span>
+    {% if not section.is_active %}<span class="stat-label">Archived: students can no longer join.</span>{% endif %}
+  </div>
+
+  <dl class="details">
+    <dt>Term</dt><dd>{{ section.term }}</dd>
+    <dt>Status</dt><dd>{% if section.is_active %}Active{% else %}Archived{% endif %}</dd>
+    <dt>Students</dt><dd>{{ section.student_count }}</dd>
+  </dl>
+
+  <div class="actions">
+    <a href="{% url 'section_update' section.pk %}" class="btn">Edit</a>
+    <form method="post" action="{% url 'section_archive' section.pk %}" class="inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-ghost">{% if section.is_active %}Archive{% else %}Restore{% endif %}</button>
+    </form>
+    {% if section.student_count == 0 %}
+      <a href="{% url 'section_delete' section.pk %}" class="btn btn-ghost btn-danger">Delete</a>
+    {% endif %}
+  </div>
+  <p class="small back-link"><a href="{% url 'section_list' %}">Back to my sections</a></p>
+</div>
+{% endblock %}

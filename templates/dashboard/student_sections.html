@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}My sections{% endblock %}
+{% block content %}
+<div class="page-head">
+  {% include "partials/icon.html" with name="people" %}
+  <h1>My sections</h1>
+</div>
+
+<section class="card">
+  <h2>Join a section</h2>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/field.html" with field=form.join_code %}
+    <button type="submit" class="btn">Join</button>
+  </form>
+</section>
+
+{% for enrollment in enrollments %}
+  <section class="card task-card">
+    {% include "partials/icon.html" with name="book" %}
+    <div class="task-card-body">
+      <h3>{{ enrollment.section.course.course_code }} · {{ enrollment.section.section_name }}</h3>
+      <p>{{ enrollment.section.course.course_title }} · {{ enrollment.section.term }} · {{ enrollment.section.instructor.get_full_name }}</p>
+    </div>
+    <span class="badge-soon">{% if enrollment.section.is_active %}Joined {{ enrollment.enrolled_at|date:"M j" }}{% else %}Archived{% endif %}</span>
+  </section>
+{% empty %}
+  <p class="card task-card muted small">You have not joined a section yet.</p>
+{% endfor %}
+{% endblock %}
