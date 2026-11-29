@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit section{% else %}New section{% endif %}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1 class="center">{% if object %}Edit section{% else %}New section{% endif %}</h1>
+  {% if not object and not has_courses %}
+    <p class="muted center">There are no courses yet. Add a course first.</p>
+  {% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/nonfield_errors.html" %}
+    {% include "partials/field.html" with field=form.course %}
+    <p class="small">Course not in the list? <a href="{% url 'course_create' %}">Add a course</a></p>
+    <div class="row-2">
+      {% include "partials/field.html" with field=form.section_name %}
+      {% include "partials/field.html" with field=form.term %}
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn">{% if object %}Save changes{% else %}Create section{% endif %}</button>
+      <a href="{% if object %}{% url 'section_detail' object.pk %}{% else %}{% url 'section_list' %}{% endif %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
