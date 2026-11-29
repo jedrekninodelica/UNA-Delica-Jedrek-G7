@@ -77,3 +77,34 @@ class Enrollment(models.Model):
 
     def __str__(self):
         return f"{self.student} in {self.section}"
+
+
+class Deadline(models.Model):
+    class Type(models.TextChoices):
+        ASSIGNMENT = "assignment", "Assignment"
+        QUIZ = "quiz", "Quiz"
+        PROJECT = "project", "Project"
+        EXAM = "exam", "Exam"
+
+    # CASCADE: deleting a section deletes its deadlines.
+    # A section with students cannot be deleted at all (BR-08), so no student loses a deadline this way.
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="deadlines")
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    deadline_type = models.CharField("type", max_length=15, choices=Type.choices, default=Type.ASSIGNMENT)
+    due_at = models.DateTimeField("due date and time")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "deadlines"
+        ordering = ["due_at"]
+        constraints = [
+            # BR-10: the database itself refuses a due date before the posting time.
+            models.CheckConstraint(
+                condition=models.Q(due_at__gt=models.F("created_at")), name="deadline_due_after_created"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.title} ({self.section})"
