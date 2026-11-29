@@ -15,6 +15,50 @@ This project started from the CampusConnect class activity and was extended for 
 - **Two roles: Student and Instructor.** After login, each user goes to their own dashboard. Opening the other role's dashboard shows an "Access denied" page (403).
 - **Profile.** Users view and edit their own name, email, course/program, contact number, and profile photo, and can change their password. The profile URLs have no user ID, so users can only reach their own profile.
 
+## Project Development 2: Core Feature (Focus One)
+
+UNA's core feature takes a deadline from the instructor all the way to the one task a student should start now.
+
+1. **Instructor** adds a course, creates a section, and gets an 8-character join code.
+2. **Student** joins the section with the join code.
+3. **Instructor** posts a deadline (assignment, quiz, project, or exam) in the section.
+4. **Student** adds the deadline to their tasks, or creates a personal task, and rates how hard it is to start: 1 (very easy) to 5 (very hard).
+5. **UNA** gives every open task a priority score and shows only the top one on the **Focus One** page.
+6. **Student** starts it, skips it, or marks it done. Every action is saved in a task event log.
+
+### Priority score
+
+```
+score = 0.7 x urgency + 0.3 x ease
+urgency = 100 / (1 + days until due)     (an overdue task counts as 0 days)
+ease = (6 - rating) x 10
+```
+
+Closer due dates and easier tasks come first. If two tasks have the same score, the one due earlier comes first.
+
+### What each role can do
+
+| | Student | Instructor |
+|---|---|---|
+| Courses and sections | Join with a join code, see joined sections | Add courses; create, edit, archive, restore, and delete their own sections |
+| Deadlines | See deadlines from joined sections, add them to tasks | Post, edit, and delete deadlines in their own sections |
+| Tasks | Create, edit, delete, rate, start, complete, and reopen their own tasks | No access (only students have tasks) |
+| Focus One | Start, skip, or complete the top task | No access |
+
+### Main rules
+
+- A section with students cannot be deleted. It can only be archived, and an archived section accepts no new students or deadlines.
+- A student can join a section and add a deadline to their tasks only once.
+- Due dates must be in the future. The rating must be 1 to 5.
+- When an instructor changes a due date, the unfinished tasks linked to it get the new date and a new score.
+- Users only reach their own sections, deadlines, and tasks. Another user's record gives "not found" (404), and the wrong role gets "Access denied" (403).
+- The most important rules are also database constraints, so the database refuses bad data even without the forms.
+
+### Database tables
+
+`courses`, `sections`, `enrollments`, `deadlines`, `tasks`, and `task_events`, linked with foreign keys as in the ERD.
+Students and sections are many-to-many through `enrollments`.
+
 ## Setup
 
 1. Create and activate a virtual environment:
@@ -45,8 +89,11 @@ This project started from the CampusConnect class activity and was extended for 
 ## Tests
 
 ```bash
-python manage.py test
+python manage.py test --keepdb
 ```
+
+The tests cover the account feature and every core feature rule above.
+`--keepdb` reuses the test database on Supabase, so Django does not ask to delete it on every run.
 
 ## Main URLs
 
@@ -60,4 +107,10 @@ python manage.py test
 | `/accounts/profile/` | View your profile |
 | `/accounts/profile/edit/` | Edit your profile |
 | `/accounts/password/change/` | Change your password |
+| `/student/focus/` | Focus One: the task to start now (students) |
+| `/student/tasks/` | My tasks (students) |
+| `/student/deadlines/` | Deadlines from my sections (students) |
+| `/student/sections/` | Join a section, see joined sections (students) |
+| `/instructor/sections/` | My sections and join codes (instructors) |
+| `/instructor/deadlines/` | Deadlines in my sections (instructors) |
 | `/admin/` | Django admin (superusers only) |
