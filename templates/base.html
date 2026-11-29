@@ -16,12 +16,13 @@
         {% if user.is_instructor %}
           <a href="{% url 'instructor_dashboard' %}" class="{% if request.resolver_match.url_name == 'instructor_dashboard' %}active{% endif %}">Dashboard</a>
           <a href="{% url 'section_list' %}" class="{% if 'section' in request.resolver_match.url_name or request.resolver_match.url_name == 'course_create' %}active{% endif %}">Sections</a>
-          <span class="nav-soon" title="Coming in a later phase">Deadlines</span>
+          <a href="{% url 'deadline_list' %}" class="{% if 'deadline' in request.resolver_match.url_name %}active{% endif %}">Deadlines</a>
         {% else %}
           <a href="{% url 'student_dashboard' %}" class="{% if request.resolver_match.url_name == 'student_dashboard' %}active{% endif %}">Dashboard</a>
           <a href="{% url 'student_sections' %}" class="{% if request.resolver_match.url_name == 'student_sections' %}active{% endif %}">Sections</a>
           <span class="nav-soon" title="Coming in a later phase">Focus One</span>
           <span class="nav-soon" title="Coming in a later phase">Tasks</span>
+          <a href="{% url 'student_deadlines' %}" class="{% if request.resolver_match.url_name == 'student_deadlines' %}active{% endif %}">Deadlines</a>
         {% endif %}
         <a href="{% url 'profile' %}" class="{% if request.resolver_match.url_name in 'profile profile_edit password_change' %}active{% endif %}">Profile</a>
         <span class="role-pill role-{{ user.role|lower }}">{{ user.get_role_display }}</span>

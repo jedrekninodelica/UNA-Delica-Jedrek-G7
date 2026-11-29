@@ -1,0 +1,20 @@
+{# One deadline as a pill card. Usage: include "partials/deadline_row.html" with deadline=d show_section=True actions=True #}
+<div class="card task-card{% if is_past %} is-past{% endif %}">
+  {% include "partials/icon.html" with name="calendar" %}
+  <div class="task-card-body">
+    <h3>{{ deadline.title }}</h3>
+    <p>
+      <span class="type-tag type-{{ deadline.deadline_type }}">{{ deadline.get_deadline_type_display }}</span>
+      {% if show_section %}{{ deadline.section.course.course_code }} · {{ deadline.section.section_name }} · {% endif %}Due {{ deadline.due_at|date:"D, M j, g:i A" }}
+    </p>
+    {% if deadline.description %}<p class="description">{{ deadline.description|linebreaksbr }}</p>{% endif %}
+  </div>
+  {% if actions %}
+    <div class="row-actions">
+      <a href="{% url 'deadline_update' deadline.pk %}" class="btn btn-ghost btn-sm">Edit</a>
+      <a href="{% url 'deadline_delete' deadline.pk %}" class="btn btn-ghost btn-sm btn-danger">Delete</a>
+    </div>
+  {% else %}
+    <span class="badge-soon">{% if is_past %}{{ deadline.due_at|timesince }} ago{% else %}{{ deadline.due_at|timeuntil }} left{% endif %}</span>
+  {% endif %}
+</div>
