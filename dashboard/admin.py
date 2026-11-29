@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Course, Deadline, Enrollment, Section
+from .models import Course, Deadline, Enrollment, Section, Task, TaskEvent
 
 
 @admin.register(Course)
@@ -23,3 +23,15 @@ class EnrollmentAdmin(admin.ModelAdmin):
 class DeadlineAdmin(admin.ModelAdmin):
     list_display = ["title", "section", "deadline_type", "due_at"]
     list_filter = ["deadline_type"]
+
+
+@admin.register(Task)
+class TaskAdmin(admin.ModelAdmin):
+    list_display = ["title", "student", "due_at", "approachability", "priority_score", "status"]
+    list_filter = ["status"]
+
+
+@admin.register(TaskEvent)
+class TaskEventAdmin(admin.ModelAdmin):
+    list_display = ["task", "event_type", "event_at"]
+    list_filter = ["event_type"]
