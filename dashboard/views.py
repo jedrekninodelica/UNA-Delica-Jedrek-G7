@@ -66,6 +66,8 @@ class StudentDashboardView(StudentRequiredMixin, TemplateView):
         ).count()
         my_tasks = Task.objects.filter(student=self.request.user)
         context["open_task_count"] = my_tasks.exclude(status=Task.Status.COMPLETED).count()
+        Task.refresh_scores(self.request.user)
+        context["focus_task"] = my_tasks.exclude(status=Task.Status.COMPLETED).first()
         # This week starts on Monday at midnight (BR-23).
         today = timezone.localdate()
         week_start = timezone.make_aware(datetime.combine(today - timedelta(days=today.weekday()), time.min))
@@ -425,4 +427,60 @@ class TaskStatusView(StudentRequiredMixin, View):
             messages.success(request, f"Reopened: {task.title}")
         else:
             messages.error(request, "That action is not possible for this task.")
+        # Buttons on the Focus One page send from=focus, so the student stays there.
+        if request.POST.get("from") == "focus":
+            return redirect("focus_one")
         return redirect("task_list")
+
+
+# ---------- Student: Focus One ----------
+
+
+def due_phrase(task):
+    """A short sentence for the Focus One page, like "It's due today."."""
+    if task.is_overdue:
+        return "It's overdue."
+    days = (timezone.localdate(task.due_at) - timezone.localdate()).days
+    if days == 0:
+        return "It's due today."
+    if days == 1:
+        return "It's due tomorrow."
+    return f"It's due in {days} days."
+
+
+class FocusOneView(StudentRequiredMixin, TemplateView):
+    """BR-19: shows only the open task with the highest priority score."""
+
+    template_name = "dashboard/focus_one.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        Task.refresh_scores(self.request.user)
+        open_tasks = Task.objects.filter(student=self.request.user).exclude(status=Task.Status.COMPLETED)
+
+        # Skipped tasks are remembered until the student logs out.
+        skipped = self.request.session.get("skipped_tasks", [])
+        task = open_tasks.exclude(pk__in=skipped).select_related("section__course").first()
+        if task is None and skipped:
+            # Everything was skipped, so start again from the top.
+            self.request.session["skipped_tasks"] = []
+            task = open_tasks.select_related("section__course").first()
+            context["started_over"] = True
+
+        context["task"] = task
+        context["open_count"] = open_tasks.count()
+        if task:
+            context["due_phrase"] = due_phrase(task)
+        return context
+
+
+class FocusSkipView(StudentRequiredMixin, View):
+    """Skips the Focus One task and shows the next one. POST only."""
+
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, student=request.user)
+        task.log(TaskEvent.Type.SKIPPED)  # BR-20
+        skipped = request.session.get("skipped_tasks", [])
+        skipped.append(task.pk)
+        request.session["skipped_tasks"] = skipped
+        return redirect("focus_one")
