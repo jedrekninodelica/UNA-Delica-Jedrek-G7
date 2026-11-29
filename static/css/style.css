@@ -229,6 +229,24 @@ a.task-card:hover { background: rgba(255, 255, 255, 0.85); }
 .section-deadlines { max-width: 480px; margin: 0 auto; }
 @media (max-width: 520px) { .task-card { flex-wrap: wrap; } .row-actions { margin-left: auto; } }
 
+/* Tasks */
+.label-help { color: var(--white); font-size: 0.85rem; margin: -0.4rem 0 0.6rem 1.25rem; }
+.row-actions-left { margin-top: 0.4rem; }
+.check-btn {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
+  border: 2.5px solid var(--una-blue); background: var(--white);
+}
+.check-btn:hover { background: #E5EFFE; }
+.linked-info { display: flex; flex-direction: column; margin-bottom: 1rem; padding: 0.75rem 1rem; background: var(--white); border-radius: var(--radius-input); }
+.field-rating .field > div { display: grid; gap: 0.4rem; }
+.field-rating .field > div > div label {
+  display: flex; align-items: center; gap: 0.6rem; margin: 0; padding: 0.55rem 0.85rem; cursor: pointer; font-weight: 400;
+  background: var(--white); border: 1px solid var(--input-border); border-radius: var(--radius-input);
+}
+.field-rating label:has(input:checked) { border-color: var(--una-blue); background: #E5EFFE; }
+.field-rating input { accent-color: var(--una-blue); }
+@media (max-width: 520px) { .row-actions-left { margin-left: 0; } }
+
 /* Profile */
 .profile-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
 .avatar { width: 72px; height: 72px; flex: none; border-radius: 50%; object-fit: cover; }

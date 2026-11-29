@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit task{% elif deadline %}Add to my tasks{% else %}New task{% endif %}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1 class="center">{% if object %}Edit task{% elif deadline %}Add to my tasks{% else %}New task{% endif %}</h1>
+
+  {% if deadline %}
+    {# Linked task: title, course and due date come from the instructor's deadline. #}
+    <div class="linked-info">
+      <strong>{{ deadline.title }}</strong>
+      <span class="muted small">{{ deadline.section.course.course_code }} · {{ deadline.section.section_name }} · Due {{ deadline.due_at|date:"D, M j, g:i A" }}</span>
+    </div>
+  {% endif %}
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/nonfield_errors.html" %}
+    {% if form.title %}
+      {% include "partials/field.html" with field=form.title %}
+      <div class="row-2">
+        {% include "partials/field.html" with field=form.section %}
+        {% include "partials/field.html" with field=form.due_at %}
+      </div>
+    {% endif %}
+    <div class="field-rating">
+      {% include "partials/field.html" with field=form.approachability %}
+    </div>
+    {% include "partials/field.html" with field=form.notes %}
+    <div class="actions">
+      <button type="submit" class="btn">{% if object %}Save changes{% else %}Add task{% endif %}</button>
+      <a href="{% if deadline and not object %}{% url 'student_deadlines' %}{% else %}{% url 'task_list' %}{% endif %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

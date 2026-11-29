@@ -9,7 +9,7 @@
 
 <h2 class="section-label">Upcoming</h2>
 {% for deadline in upcoming %}
-  {% include "partials/deadline_row.html" with show_section=True %}
+  {% include "partials/deadline_row.html" with show_section=True add=True %}
 {% empty %}
   <p class="card task-card muted small">
     No upcoming deadlines.{% if not upcoming and not past %} <a href="{% url 'student_sections' %}">Join a section</a> to see its deadlines.{% endif %}
@@ -20,7 +20,7 @@
   <div class="card past-list">
     <h2>Past</h2>
     {% for deadline in past %}
-      {% include "partials/deadline_row.html" with show_section=True is_past=True %}
+      {% include "partials/deadline_row.html" with show_section=True add=True is_past=True %}
     {% endfor %}
   </div>
 {% endif %}

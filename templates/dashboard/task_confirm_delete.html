@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Delete task{% endblock %}
+{% block content %}
+<div class="card narrow center">
+  <h1>Delete this task?</h1>
+  <p>"{{ task.title }}" and its history will be deleted. You cannot undo this.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="actions actions-center">
+      <button type="submit" class="btn btn-red">Delete task</button>
+      <a href="{% url 'task_list' %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

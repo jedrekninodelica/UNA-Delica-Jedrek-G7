@@ -1,7 +1,9 @@
 import secrets
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 # No 0/O or 1/I/L, so a join code is easy to read and type.
 JOIN_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -108,3 +110,128 @@ class Deadline(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.section})"
+
+
+def calculate_priority(due_at, approachability):
+    """BR-18 (changed to days): score = 0.7 x urgency + 0.3 x ease."""
+    days_left = (due_at - timezone.now()).total_seconds() / 86400
+    days_left = max(days_left, 0)  # an overdue task counts as 0 days left
+    urgency = 100 / (1 + days_left)
+    ease = (6 - approachability) * 10  # rating 1 (very easy) gives 50, rating 5 (very hard) gives 10
+    return round(Decimal(0.7 * urgency + 0.3 * ease), 2)
+
+
+class Task(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        IN_PROGRESS = "in_progress", "In progress"
+        COMPLETED = "completed", "Completed"
+
+    RATING_CHOICES = [
+        (1, "1 - Very easy to start"),
+        (2, "2 - Easy"),
+        (3, "3 - Okay"),
+        (4, "4 - Hard"),
+        (5, "5 - Very hard to start"),
+    ]
+
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="tasks")
+    # Both are optional. SET_NULL: if the section or deadline is deleted, the student keeps the task.
+    section = models.ForeignKey(Section, on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks")
+    deadline = models.ForeignKey(Deadline, on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks")
+    title = models.CharField(max_length=150)
+    notes = models.TextField(blank=True)
+    due_at = models.DateTimeField("due date and time")
+    approachability = models.PositiveSmallIntegerField("how hard is it to start?", choices=RATING_CHOICES)
+    priority_score = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "tasks"
+        ordering = ["-priority_score", "due_at"]  # BR-19: highest score first, ties go to the earlier due date
+        constraints = [
+            # BR-12: at most one task per student for the same deadline.
+            models.UniqueConstraint(fields=["student", "deadline"], name="unique_task_per_deadline"),
+            # BR-15
+            models.CheckConstraint(condition=models.Q(due_at__gt=models.F("created_at")), name="task_due_after_created"),
+            # BR-13
+            models.CheckConstraint(
+                condition=models.Q(approachability__gte=1, approachability__lte=5), name="task_rating_1_to_5"
+            ),
+            # BR-16: completed_at is filled in if and only if the task is completed.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="completed", completed_at__isnull=False)
+                    | (~models.Q(status="completed") & models.Q(completed_at__isnull=True))
+                ),
+                name="task_completed_at_matches_status",
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    def save(self, *args, **kwargs):
+        # BR-18: recalculate the score every time the task is saved.
+        self.priority_score = calculate_priority(self.due_at, self.approachability)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_completed(self):
+        return self.status == self.Status.COMPLETED
+
+    @property
+    def is_overdue(self):
+        return not self.is_completed and self.due_at <= timezone.now()
+
+    def log(self, event_type):
+        """BR-20: record what happened to this task."""
+        TaskEvent.objects.create(task=self, event_type=event_type)
+
+    def start(self):
+        self.status = self.Status.IN_PROGRESS
+        self.save()
+        self.log(TaskEvent.Type.STARTED)
+
+    def complete(self):
+        self.status = self.Status.COMPLETED
+        self.completed_at = timezone.now()
+        self.save()
+        self.log(TaskEvent.Type.COMPLETED)
+
+    def reopen(self):
+        self.status = self.Status.PENDING
+        self.completed_at = None
+        self.save()
+        self.log(TaskEvent.Type.REOPENED)
+
+    @classmethod
+    def refresh_scores(cls, student):
+        """BR-18: urgency changes as time passes, so update the scores of all open tasks."""
+        tasks = list(cls.objects.filter(student=student).exclude(status=cls.Status.COMPLETED))
+        for task in tasks:
+            task.priority_score = calculate_priority(task.due_at, task.approachability)
+        cls.objects.bulk_update(tasks, ["priority_score"])
+
+
+class TaskEvent(models.Model):
+    class Type(models.TextChoices):
+        CREATED = "created", "Created"
+        STARTED = "started", "Started"
+        SKIPPED = "skipped", "Skipped"
+        COMPLETED = "completed", "Completed"
+        REOPENED = "reopened", "Reopened"
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="events")
+    event_type = models.CharField(max_length=12, choices=Type.choices)
+    event_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        db_table = "task_events"
+        ordering = ["-event_at"]
+
+    def __str__(self):
+        return f"{self.task} {self.event_type}"

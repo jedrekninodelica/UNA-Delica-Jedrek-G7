@@ -16,8 +16,17 @@
 
 <section class="card stats">
   <div class="stat"><span class="stat-num">{{ section_count }}</span><span class="stat-label">Sections joined</span></div>
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Pending tasks</span></div>
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Completed this week</span></div>
+  <div class="stat"><span class="stat-num">{{ open_task_count }}</span><span class="stat-label">Open tasks</span></div>
+  <div class="stat"><span class="stat-num">{{ done_this_week }}</span><span class="stat-label">Completed this week</span></div>
+</section>
+
+<section class="card task-card">
+  {% include "partials/icon.html" with name="book" %}
+  <div class="task-card-body">
+    <h3>Tasks</h3>
+    <p>{{ open_task_count }} to do. Rate each one so UNA can rank them.</p>
+  </div>
+  <a href="{% url 'task_list' %}" class="btn btn-sm">Open</a>
 </section>
 
 <section class="card task-card">
