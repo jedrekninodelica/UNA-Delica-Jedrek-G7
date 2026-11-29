@@ -14,6 +14,12 @@ urlpatterns = [
     path("instructor/sections/<int:pk>/edit/", views.SectionUpdateView.as_view(), name="section_update"),
     path("instructor/sections/<int:pk>/archive/", views.SectionArchiveView.as_view(), name="section_archive"),
     path("instructor/sections/<int:pk>/delete/", views.SectionDeleteView.as_view(), name="section_delete"),
-    # Student: enrollment
+    # Instructor: deadlines
+    path("instructor/deadlines/", views.DeadlineListView.as_view(), name="deadline_list"),
+    path("instructor/deadlines/new/", views.DeadlineCreateView.as_view(), name="deadline_create"),
+    path("instructor/deadlines/<int:pk>/edit/", views.DeadlineUpdateView.as_view(), name="deadline_update"),
+    path("instructor/deadlines/<int:pk>/delete/", views.DeadlineDeleteView.as_view(), name="deadline_delete"),
+    # Student: enrollment and deadlines
     path("student/sections/", views.StudentSectionsView.as_view(), name="student_sections"),
+    path("student/deadlines/", views.StudentDeadlineListView.as_view(), name="student_deadlines"),
 ]

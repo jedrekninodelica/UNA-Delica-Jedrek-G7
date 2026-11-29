@@ -21,6 +21,15 @@
 </section>
 
 <section class="card task-card">
+  {% include "partials/icon.html" with name="calendar" %}
+  <div class="task-card-body">
+    <h3>Deadlines</h3>
+    <p>{{ upcoming_count }} upcoming from your sections.</p>
+  </div>
+  <a href="{% url 'student_deadlines' %}" class="btn btn-sm">Open</a>
+</section>
+
+<section class="card task-card">
   {% include "partials/icon.html" with name="plus" %}
   <div class="task-card-body">
     <h3>Join a section</h3>

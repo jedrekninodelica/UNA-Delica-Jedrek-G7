@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Deadlines{% endblock %}
+{% block content %}
+<div class="page-head">
+  {% include "partials/icon.html" with name="calendar" %}
+  <h1>Deadlines</h1>
+  <a href="{% url 'deadline_create' %}" class="btn btn-white">Post deadline</a>
+</div>
+
+<h2 class="section-label">Upcoming</h2>
+{% for deadline in upcoming %}
+  {% include "partials/deadline_row.html" with show_section=True actions=True %}
+{% empty %}
+  <p class="card task-card muted small">No upcoming deadlines.</p>
+{% endfor %}
+
+{% if past %}
+  <div class="card past-list">
+    <h2>Past</h2>
+    {% for deadline in past %}
+      {% include "partials/deadline_row.html" with show_section=True actions=True is_past=True %}
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
