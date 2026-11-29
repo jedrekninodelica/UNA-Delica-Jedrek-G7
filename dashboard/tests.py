@@ -1,9 +1,13 @@
+from datetime import timedelta
+
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import CustomUser
 
-from .models import Course, Enrollment, Section
+from .models import Course, Deadline, Enrollment, Section
 
 
 class DashboardAccessTests(TestCase):
@@ -186,3 +190,154 @@ class SectionRoleTests(SectionTestCase):
         for name in ["section_list", "section_create", "student_sections"]:
             url = reverse(name)
             self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}", msg_prefix=name)
+
+
+def in_days(days):
+    return timezone.now() + timedelta(days=days)
+
+
+class DeadlineTestCase(SectionTestCase):
+    def setUp(self):
+        super().setUp()
+        self.deadline = Deadline.objects.create(section=self.section, title="Midterm project", due_at=in_days(3))
+        # A section owned by the other instructor.
+        self.other_section = Section.objects.create(
+            course=self.course, instructor=self.other_instructor, section_name="G1", term="S1 AY2627"
+        )
+
+    def form_data(self, **overrides):
+        data = {
+            "section": self.section.pk,
+            "title": "Quiz 1",
+            "deadline_type": "quiz",
+            "due_at": timezone.localtime(in_days(5)).strftime("%Y-%m-%dT%H:%M"),
+            "description": "",
+        }
+        data.update(overrides)
+        return data
+
+
+class InstructorDeadlineTests(DeadlineTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.instructor)
+
+    def test_post_deadline(self):
+        response = self.client.post(reverse("deadline_create"), self.form_data(), follow=True)
+        self.assertContains(response, "Deadline posted")
+        self.assertTrue(Deadline.objects.filter(title="Quiz 1", section=self.section, deadline_type="quiz").exists())
+
+    def test_required_fields(self):
+        response = self.client.post(reverse("deadline_create"), {})
+        # Section, title, type and due date are required. Description is optional.
+        self.assertContains(response, "This field is required", count=4)
+
+    def test_due_date_in_the_past_is_rejected(self):
+        past = timezone.localtime(in_days(-1)).strftime("%Y-%m-%dT%H:%M")
+        response = self.client.post(reverse("deadline_create"), self.form_data(due_at=past))
+        self.assertContains(response, "must be in the future")
+        self.assertFalse(Deadline.objects.filter(title="Quiz 1").exists())
+
+    def test_cannot_post_in_another_instructors_section(self):
+        response = self.client.post(reverse("deadline_create"), self.form_data(section=self.other_section.pk))
+        self.assertContains(response, "Select a valid choice")
+        self.assertFalse(self.other_section.deadlines.exists())
+
+    def test_cannot_post_in_archived_section(self):
+        self.section.is_active = False
+        self.section.save()
+        response = self.client.post(reverse("deadline_create"), self.form_data())
+        self.assertContains(response, "Select a valid choice")
+
+    def test_edit_deadline(self):
+        url = reverse("deadline_update", args=[self.deadline.pk])
+        self.client.post(url, self.form_data(title="Final project", deadline_type="project"))
+        self.deadline.refresh_from_db()
+        self.assertEqual((self.deadline.title, self.deadline.deadline_type), ("Final project", "project"))
+
+    def test_cannot_move_deadline_into_archived_section(self):
+        archived = Section.objects.create(
+            course=self.course, instructor=self.instructor, section_name="G8", term="S1 AY2627", is_active=False
+        )
+        url = reverse("deadline_update", args=[self.deadline.pk])
+        response = self.client.post(url, self.form_data(section=archived.pk))
+        self.assertContains(response, "This section is archived")
+        self.deadline.refresh_from_db()
+        self.assertEqual(self.deadline.section, self.section)
+
+    def test_deadline_in_archived_section_can_still_be_edited(self):
+        self.section.is_active = False
+        self.section.save()
+        self.client.post(reverse("deadline_update", args=[self.deadline.pk]), self.form_data(title="Still editable"))
+        self.deadline.refresh_from_db()
+        self.assertEqual(self.deadline.title, "Still editable")
+
+    def test_edit_title_of_past_deadline_is_allowed(self):
+        # Make the deadline past due without breaking BR-10 (the due date stays after the posting time).
+        due = in_days(-2).replace(second=0, microsecond=0)
+        Deadline.objects.filter(pk=self.deadline.pk).update(created_at=in_days(-10), due_at=due)
+        url = reverse("deadline_update", args=[self.deadline.pk])
+        data = self.form_data(title="Renamed", due_at=timezone.localtime(due).strftime("%Y-%m-%dT%H:%M"))
+        self.client.post(url, data)
+        self.deadline.refresh_from_db()
+        self.assertEqual(self.deadline.title, "Renamed")
+
+    def test_delete_deadline(self):
+        self.client.post(reverse("deadline_delete", args=[self.deadline.pk]))
+        self.assertFalse(Deadline.objects.filter(pk=self.deadline.pk).exists())
+
+    def test_other_instructors_deadline_is_not_reachable(self):
+        self.client.force_login(self.other_instructor)
+        for name in ["deadline_update", "deadline_delete"]:
+            self.assertEqual(self.client.get(reverse(name, args=[self.deadline.pk])).status_code, 404, name)
+        self.assertEqual(self.client.post(reverse("deadline_delete", args=[self.deadline.pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("deadline_list")), "Midterm project")
+        self.assertTrue(Deadline.objects.filter(pk=self.deadline.pk).exists())
+
+    def test_section_page_lists_its_deadlines(self):
+        self.assertContains(self.client.get(reverse("section_detail", args=[self.section.pk])), "Midterm project")
+
+    def test_dashboard_counts_upcoming_deadlines(self):
+        self.assertEqual(self.client.get(reverse("instructor_dashboard")).context["upcoming_count"], 1)
+
+
+class DeadlineDatabaseRuleTests(DeadlineTestCase):
+    def test_database_refuses_due_date_before_posting(self):
+        # BR-10 is also a CHECK constraint, so even code that skips the form cannot break it.
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Deadline.objects.create(section=self.section, title="Bad", due_at=in_days(-1))
+
+
+class StudentDeadlineTests(DeadlineTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.student)
+
+    def test_student_sees_deadlines_of_joined_sections_only(self):
+        Deadline.objects.create(section=self.other_section, title="Other class exam", due_at=in_days(2))
+        self.assertNotContains(self.client.get(reverse("student_deadlines")), "Midterm project")
+        Enrollment.objects.create(student=self.student, section=self.section)
+        response = self.client.get(reverse("student_deadlines"))
+        self.assertContains(response, "Midterm project")
+        self.assertNotContains(response, "Other class exam")
+
+    def test_student_dashboard_counts_upcoming_deadlines(self):
+        Enrollment.objects.create(student=self.student, section=self.section)
+        self.assertEqual(self.client.get(reverse("student_dashboard")).context["upcoming_count"], 1)
+
+    def test_student_cannot_manage_deadlines(self):
+        urls = [
+            reverse("deadline_list"),
+            reverse("deadline_create"),
+            reverse("deadline_update", args=[self.deadline.pk]),
+            reverse("deadline_delete", args=[self.deadline.pk]),
+        ]
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.assertEqual(self.client.post(reverse("deadline_create"), self.form_data()).status_code, 403)
+        self.assertEqual(self.client.post(reverse("deadline_delete", args=[self.deadline.pk])).status_code, 403)
+        self.assertTrue(Deadline.objects.filter(pk=self.deadline.pk).exists())
+
+    def test_instructor_cannot_open_student_deadlines(self):
+        self.client.force_login(self.instructor)
+        self.assertEqual(self.client.get(reverse("student_deadlines")).status_code, 403)
