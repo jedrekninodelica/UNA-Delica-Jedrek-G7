@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from accounts.models import CustomUser
 
-from .models import Course, Deadline, Enrollment, Section
+from .models import Course, Deadline, Enrollment, Section, Task, TaskEvent, calculate_priority
 
 
 class DashboardAccessTests(TestCase):
@@ -341,3 +341,236 @@ class StudentDeadlineTests(DeadlineTestCase):
     def test_instructor_cannot_open_student_deadlines(self):
         self.client.force_login(self.instructor)
         self.assertEqual(self.client.get(reverse("student_deadlines")).status_code, 403)
+
+
+def local_input(dt):
+    """Formats a datetime the way the browser's date and time picker sends it."""
+    return timezone.localtime(dt).strftime("%Y-%m-%dT%H:%M")
+
+
+class PriorityFormulaTests(TestCase):
+    """BR-18 with 1 + days. The numbers match the table in the PD2 notes."""
+
+    def score(self, hours, rating):
+        return float(calculate_priority(timezone.now() + timedelta(hours=hours), rating))
+
+    def test_scores(self):
+        self.assertAlmostEqual(self.score(-5, 5), 73.00, places=1)  # overdue counts as 0 days
+        self.assertAlmostEqual(self.score(6, 5), 59.00, places=1)
+        self.assertAlmostEqual(self.score(24, 1), 50.00, places=1)
+        self.assertAlmostEqual(self.score(24, 5), 38.00, places=1)
+        self.assertAlmostEqual(self.score(720, 1), 17.26, places=1)
+
+    def test_hard_task_due_soon_beats_easy_task_due_later(self):
+        self.assertGreater(self.score(6, 5), self.score(720, 1))
+
+    def test_easier_task_wins_when_due_at_the_same_time(self):
+        self.assertGreater(self.score(48, 1), self.score(48, 5))
+
+
+class TaskTestCase(DeadlineTestCase):
+    def setUp(self):
+        super().setUp()
+        Enrollment.objects.create(student=self.student, section=self.section)
+        self.client.force_login(self.student)
+
+    def make_task(self, **extra):
+        data = {"student": self.student, "title": "Read chapter 3", "due_at": in_days(2), "approachability": 3}
+        data.update(extra)
+        return Task.objects.create(**data)
+
+    def task_data(self, **overrides):
+        data = {"title": "Read chapter 3", "section": "", "due_at": local_input(in_days(2)), "approachability": 2, "notes": ""}
+        data.update(overrides)
+        return data
+
+
+class TaskCrudTests(TaskTestCase):
+    def test_create_personal_task(self):
+        response = self.client.post(reverse("task_create"), self.task_data(), follow=True)
+        self.assertContains(response, "Task added")
+        task = Task.objects.get(title="Read chapter 3")
+        self.assertEqual((task.student, task.deadline, task.status), (self.student, None, "pending"))
+        self.assertGreater(task.priority_score, 0)
+        self.assertTrue(task.events.filter(event_type="created").exists())
+
+    def test_required_fields(self):
+        response = self.client.post(reverse("task_create"), {})
+        # Title, due date and rating are required. Course and notes are optional.
+        self.assertContains(response, "This field is required", count=3)
+
+    def test_rating_must_be_1_to_5(self):
+        response = self.client.post(reverse("task_create"), self.task_data(approachability=6))
+        self.assertContains(response, "Select a valid choice")
+
+    def test_due_date_must_be_in_the_future(self):
+        response = self.client.post(reverse("task_create"), self.task_data(due_at=local_input(in_days(-1))))
+        self.assertContains(response, "must be in the future")
+
+    def test_cannot_pick_a_section_i_did_not_join(self):
+        response = self.client.post(reverse("task_create"), self.task_data(section=self.other_section.pk))
+        self.assertContains(response, "Select a valid choice")
+
+    def test_list_shows_open_tasks_by_priority(self):
+        self.make_task(title="Hard and far", due_at=in_days(20), approachability=5)
+        self.make_task(title="Easy and soon", due_at=in_days(1), approachability=1)
+        content = self.client.get(reverse("task_list")).content.decode()
+        self.assertLess(content.index("Easy and soon"), content.index("Hard and far"))
+
+    def test_edit_personal_task_recalculates_score(self):
+        task = self.make_task(approachability=5)
+        old_score = task.priority_score
+        self.client.post(reverse("task_update", args=[task.pk]), self.task_data(title="New title", approachability=1))
+        task.refresh_from_db()
+        self.assertEqual(task.title, "New title")
+        self.assertGreater(task.priority_score, old_score)
+
+    def test_delete_task(self):
+        task = self.make_task()
+        self.client.post(reverse("task_delete", args=[task.pk]))
+        self.assertFalse(Task.objects.filter(pk=task.pk).exists())
+
+
+class TaskFromDeadlineTests(TaskTestCase):
+    def add(self, deadline, rating=4):
+        url = reverse("task_from_deadline", args=[deadline.pk])
+        return self.client.post(url, {"approachability": rating, "notes": ""}, follow=True)
+
+    def test_add_deadline_to_my_tasks(self):
+        self.assertContains(self.add(self.deadline), "Deadline added to your tasks")
+        task = Task.objects.get(deadline=self.deadline)
+        self.assertEqual((task.title, task.section, task.due_at), ("Midterm project", self.section, self.deadline.due_at))
+
+    def test_cannot_add_the_same_deadline_twice(self):
+        self.add(self.deadline)
+        self.assertContains(self.add(self.deadline), "already in your tasks")
+        self.assertEqual(Task.objects.filter(deadline=self.deadline).count(), 1)
+
+    def test_cannot_add_deadline_from_a_section_i_did_not_join(self):
+        other = Deadline.objects.create(section=self.other_section, title="Not mine", due_at=in_days(2))
+        url = reverse("task_from_deadline", args=[other.pk])
+        self.assertEqual(self.client.post(url, {"approachability": 3}).status_code, 404)
+
+    def test_cannot_add_a_past_deadline(self):
+        Deadline.objects.filter(pk=self.deadline.pk).update(created_at=in_days(-5), due_at=in_days(-1))
+        self.assertContains(self.add(self.deadline), "already passed")
+        self.assertFalse(Task.objects.exists())
+
+    def test_linked_task_only_changes_rating_and_notes(self):
+        self.add(self.deadline, rating=4)
+        task = Task.objects.get(deadline=self.deadline)
+        data = {"title": "Changed", "due_at": local_input(in_days(9)), "approachability": 1, "notes": "Start early"}
+        self.client.post(reverse("task_update", args=[task.pk]), data)
+        task.refresh_from_db()
+        self.assertEqual((task.title, task.approachability, task.notes), ("Midterm project", 1, "Start early"))
+        self.assertEqual(task.due_at, self.deadline.due_at)
+
+    def test_deadline_list_shows_add_button_then_in_your_tasks(self):
+        self.assertContains(self.client.get(reverse("student_deadlines")), "Add to my tasks")
+        self.add(self.deadline)
+        self.assertContains(self.client.get(reverse("student_deadlines")), "In your tasks")
+
+    def test_changed_deadline_moves_unfinished_linked_tasks(self):
+        # BR-11
+        self.add(self.deadline)
+        done_student = CustomUser.objects.create_user(username="stud3", email="stud3@example.com", password="x")
+        Enrollment.objects.create(student=done_student, section=self.section)
+        done = self.make_task(student=done_student, deadline=self.deadline, due_at=self.deadline.due_at)
+        done.complete()
+        open_task = Task.objects.get(student=self.student, deadline=self.deadline)
+        old_score = open_task.priority_score
+
+        self.client.force_login(self.instructor)
+        new_due = in_days(10).replace(second=0, microsecond=0)
+        data = {"section": self.section.pk, "title": "Midterm project", "deadline_type": "project",
+                "due_at": local_input(new_due), "description": ""}
+        self.client.post(reverse("deadline_update", args=[self.deadline.pk]), data)
+
+        open_task.refresh_from_db()
+        done.refresh_from_db()
+        self.assertEqual(open_task.due_at, new_due)
+        self.assertLess(open_task.priority_score, old_score)  # later due date, lower score
+        self.assertNotEqual(done.due_at, new_due)  # completed tasks keep their date
+
+    def test_deleted_deadline_leaves_a_personal_task(self):
+        self.add(self.deadline)
+        self.deadline.delete()
+        task = Task.objects.get(student=self.student)
+        self.assertIsNone(task.deadline)
+        self.assertEqual(task.title, "Midterm project")
+
+
+class TaskStatusTests(TaskTestCase):
+    def act(self, task, action):
+        return self.client.post(reverse("task_status", args=[task.pk, action]), follow=True)
+
+    def test_start_complete_reopen_with_event_log(self):
+        task = self.make_task()
+        self.act(task, "start")
+        task.refresh_from_db()
+        self.assertEqual(task.status, "in_progress")
+        self.act(task, "complete")
+        task.refresh_from_db()
+        self.assertEqual(task.status, "completed")
+        self.assertIsNotNone(task.completed_at)
+        self.act(task, "reopen")
+        task.refresh_from_db()
+        self.assertEqual((task.status, task.completed_at), ("pending", None))
+        self.assertEqual(list(task.events.order_by("pk").values_list("event_type", flat=True)), ["started", "completed", "reopened"])
+
+    def test_impossible_action_shows_error(self):
+        task = self.make_task()
+        self.assertContains(self.act(task, "reopen"), "not possible")
+        self.assertContains(self.act(task, "fly"), "not possible")
+
+    def test_dashboard_counts(self):
+        self.make_task()
+        self.make_task(title="Done one").complete()
+        context = self.client.get(reverse("student_dashboard")).context
+        self.assertEqual((context["open_task_count"], context["done_this_week"]), (1, 1))
+
+
+class TaskDatabaseRuleTests(TaskTestCase):
+    def assert_refused(self, **extra):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.make_task(**extra)
+
+    def test_rating_outside_1_to_5_is_refused(self):
+        self.assert_refused(approachability=0)
+
+    def test_completed_task_needs_completed_at(self):
+        self.assert_refused(status="completed")
+
+    def test_due_date_before_creation_is_refused(self):
+        self.assert_refused(due_at=in_days(-1))
+
+    def test_one_task_per_deadline(self):
+        self.make_task(deadline=self.deadline)
+        self.assert_refused(deadline=self.deadline)
+
+
+class TaskAccessTests(TaskTestCase):
+    def test_other_students_task_is_not_reachable(self):
+        task = self.make_task()
+        other = CustomUser.objects.create_user(username="stud2", email="stud2@example.com", password="x")
+        self.client.force_login(other)
+        for name in ["task_update", "task_delete"]:
+            self.assertEqual(self.client.get(reverse(name, args=[task.pk])).status_code, 404, name)
+        self.assertEqual(self.client.post(reverse("task_status", args=[task.pk, "complete"])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("task_delete", args=[task.pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("task_list")), "Read chapter 3")
+        task.refresh_from_db()
+        self.assertEqual(task.status, "pending")
+
+    def test_instructor_cannot_use_tasks(self):
+        task = self.make_task()
+        self.client.force_login(self.instructor)
+        for url in [reverse("task_list"), reverse("task_create"), reverse("task_update", args=[task.pk]),
+                    reverse("task_from_deadline", args=[self.deadline.pk])]:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.assertEqual(self.client.post(reverse("task_status", args=[task.pk, "complete"])).status_code, 403)
+
+    def test_logged_out_users_go_to_login(self):
+        self.client.logout()
+        url = reverse("task_list")
+        self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
