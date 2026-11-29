@@ -574,3 +574,63 @@ class TaskAccessTests(TaskTestCase):
         self.client.logout()
         url = reverse("task_list")
         self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
+
+
+class FocusOneTests(TaskTestCase):
+    def setUp(self):
+        super().setUp()
+        self.hard_far = self.make_task(title="Hard and far", due_at=in_days(20), approachability=5)
+        self.easy_soon = self.make_task(title="Easy and soon", due_at=in_days(1), approachability=1)
+
+    def focus(self):
+        return self.client.get(reverse("focus_one"))
+
+    def test_shows_only_the_top_task(self):
+        # BR-19
+        response = self.focus()
+        self.assertEqual(response.context["task"], self.easy_soon)
+        self.assertNotContains(response, "Hard and far")
+
+    def test_skip_shows_next_task_and_logs_it(self):
+        self.client.post(reverse("focus_skip", args=[self.easy_soon.pk]))
+        self.assertEqual(self.focus().context["task"], self.hard_far)
+        self.assertTrue(self.easy_soon.events.filter(event_type="skipped").exists())
+
+    def test_skipping_everything_starts_over(self):
+        self.client.post(reverse("focus_skip", args=[self.easy_soon.pk]))
+        self.client.post(reverse("focus_skip", args=[self.hard_far.pk]))
+        response = self.focus()
+        self.assertEqual(response.context["task"], self.easy_soon)
+        self.assertContains(response, "You skipped everything")
+
+    def test_done_from_focus_one_shows_the_next_task(self):
+        url = reverse("task_status", args=[self.easy_soon.pk, "complete"])
+        response = self.client.post(url, {"from": "focus"}, follow=True)
+        self.assertRedirects(response, reverse("focus_one"))
+        self.assertEqual(response.context["task"], self.hard_far)
+
+    def test_start_from_focus_one(self):
+        self.client.post(reverse("task_status", args=[self.easy_soon.pk, "start"]), {"from": "focus"})
+        self.easy_soon.refresh_from_db()
+        self.assertEqual(self.easy_soon.status, "in_progress")
+        self.assertEqual(self.focus().context["task"], self.easy_soon)  # still the top task
+
+    def test_empty_message_when_no_open_tasks(self):
+        Task.objects.all().delete()
+        response = self.focus()
+        self.assertIsNone(response.context["task"])
+        self.assertContains(response, "Nothing to do right now")
+
+    def test_dashboard_shows_the_focus_task(self):
+        self.assertContains(self.client.get(reverse("student_dashboard")), "Easy and soon")
+
+    def test_other_students_tasks_are_not_shown_or_skipped(self):
+        other = CustomUser.objects.create_user(username="stud2", email="stud2@example.com", password="x")
+        self.client.force_login(other)
+        self.assertIsNone(self.focus().context["task"])
+        self.assertEqual(self.client.post(reverse("focus_skip", args=[self.easy_soon.pk])).status_code, 404)
+
+    def test_instructor_cannot_open_focus_one(self):
+        self.client.force_login(self.instructor)
+        self.assertEqual(self.focus().status_code, 403)
+        self.assertEqual(self.client.post(reverse("focus_skip", args=[self.easy_soon.pk])).status_code, 403)
