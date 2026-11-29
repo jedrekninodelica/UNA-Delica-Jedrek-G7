@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Tasks{% endblock %}
+{% block content %}
+<div class="page-head">
+  {% include "partials/icon.html" with name="book" %}
+  <h1>Tasks</h1>
+  <a href="{% url 'task_create' %}" class="btn btn-white">New task</a>
+</div>
+
+<h2 class="section-label">To do</h2>
+<p class="label-help">Sorted by priority: closer due dates and easier tasks come first.</p>
+{% for task in open_tasks %}
+  {% include "partials/task_row.html" %}
+{% empty %}
+  <p class="card task-card muted small">
+    Nothing to do. Add a <a href="{% url 'task_create' %}">personal task</a>, or add one from your <a href="{% url 'student_deadlines' %}">deadlines</a>.
+  </p>
+{% endfor %}
+
+{% if done_tasks %}
+  <div class="card past-list">
+    <h2>Done</h2>
+    {% for task in done_tasks %}
+      {% include "partials/task_row.html" %}
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

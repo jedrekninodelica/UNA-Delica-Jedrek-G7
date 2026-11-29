@@ -1,3 +1,5 @@
+from datetime import datetime, time, timedelta
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.messages.views import SuccessMessageMixin
@@ -9,8 +11,8 @@ from django.views.generic import CreateView, DeleteView, DetailView, FormView, L
 
 from accounts.models import CustomUser
 
-from .forms import CourseForm, DeadlineForm, JoinSectionForm, SectionForm
-from .models import Course, Deadline, Enrollment, Section
+from .forms import CourseForm, DeadlineForm, JoinSectionForm, LinkedTaskForm, SectionForm, TaskForm
+from .models import Course, Deadline, Enrollment, Section, Task, TaskEvent
 
 
 def split_by_due(deadlines):
@@ -62,6 +64,12 @@ class StudentDashboardView(StudentRequiredMixin, TemplateView):
         context["upcoming_count"] = Deadline.objects.filter(
             section__students=self.request.user, due_at__gt=timezone.now()
         ).count()
+        my_tasks = Task.objects.filter(student=self.request.user)
+        context["open_task_count"] = my_tasks.exclude(status=Task.Status.COMPLETED).count()
+        # This week starts on Monday at midnight (BR-23).
+        today = timezone.localdate()
+        week_start = timezone.make_aware(datetime.combine(today - timedelta(days=today.weekday()), time.min))
+        context["done_this_week"] = my_tasks.filter(completed_at__gte=week_start).count()
         return context
 
 
@@ -216,6 +224,15 @@ class DeadlineUpdateView(OwnDeadlineMixin, SuccessMessageMixin, UpdateView):
         kwargs["instructor"] = self.request.user
         return kwargs
 
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        # BR-11: unfinished tasks linked to this deadline get the new due date.
+        # save() also recalculates each task's priority score.
+        for task in self.object.tasks.exclude(status=Task.Status.COMPLETED):
+            task.due_at = self.object.due_at
+            task.save()
+        return response
+
     def get_success_url(self):
         return reverse("section_detail", args=[self.object.section_id])
 
@@ -268,4 +285,144 @@ class StudentDeadlineListView(StudentRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["upcoming"], context["past"] = split_by_due(self.object_list)
+        # Deadlines already in this student's tasks show "In your tasks" instead of "Add".
+        context["added_ids"] = set(
+            Task.objects.filter(student=self.request.user, deadline__isnull=False).values_list("deadline_id", flat=True)
+        )
         return context
+
+
+# ---------- Student: tasks ----------
+
+
+class OwnTaskMixin(StudentRequiredMixin):
+    """BR-14: students only reach their own tasks. Any other task gives a 404."""
+
+    def get_queryset(self):
+        return Task.objects.filter(student=self.request.user)
+
+
+class TaskListView(OwnTaskMixin, ListView):
+    template_name = "dashboard/task_list.html"
+
+    def get_queryset(self):
+        Task.refresh_scores(self.request.user)
+        return super().get_queryset().select_related("section__course")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Open tasks are already sorted by priority score (see Task.Meta.ordering).
+        context["open_tasks"] = [t for t in self.object_list if not t.is_completed]
+        context["done_tasks"] = [t for t in self.object_list if t.is_completed]
+        return context
+
+
+class TaskCreateView(StudentRequiredMixin, SuccessMessageMixin, CreateView):
+    """Creates a personal task."""
+
+    form_class = TaskForm
+    template_name = "dashboard/task_form.html"
+    success_url = reverse_lazy("task_list")
+    success_message = "Task added."
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["student"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):
+        form.instance.student = self.request.user
+        response = super().form_valid(form)
+        self.object.log(TaskEvent.Type.CREATED)
+        return response
+
+
+class TaskFromDeadlineView(StudentRequiredMixin, SuccessMessageMixin, CreateView):
+    """Adds an instructor's deadline to the student's tasks. The student only gives a rating and notes."""
+
+    form_class = LinkedTaskForm
+    template_name = "dashboard/task_form.html"
+    success_url = reverse_lazy("task_list")
+    success_message = "Deadline added to your tasks."
+
+    def check_deadline(self):
+        """Finds the deadline. Returns a redirect if it cannot be added, or None if it can."""
+        # BR-12: only deadlines from sections this student joined. Other deadlines give a 404.
+        self.deadline = get_object_or_404(Deadline, pk=self.kwargs["pk"], section__students=self.request.user)
+        if Task.objects.filter(student=self.request.user, deadline=self.deadline).exists():
+            messages.error(self.request, "This deadline is already in your tasks.")
+            return redirect("task_list")
+        if self.deadline.due_at <= timezone.now():
+            messages.error(self.request, "This deadline has already passed.")
+            return redirect("student_deadlines")
+        return None
+
+    # get() and post() run after the role check, so only students reach check_deadline().
+    def get(self, request, *args, **kwargs):
+        return self.check_deadline() or super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        return self.check_deadline() or super().post(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["deadline"] = self.deadline
+        return context
+
+    def form_valid(self, form):
+        task = form.instance
+        task.student = self.request.user
+        task.deadline = self.deadline
+        task.section = self.deadline.section
+        task.title = self.deadline.title
+        task.due_at = self.deadline.due_at
+        response = super().form_valid(form)
+        self.object.log(TaskEvent.Type.CREATED)
+        return response
+
+
+class TaskUpdateView(OwnTaskMixin, SuccessMessageMixin, UpdateView):
+    template_name = "dashboard/task_form.html"
+    success_url = reverse_lazy("task_list")
+    success_message = "Task updated."
+
+    def get_form_class(self):
+        # A linked task only lets the student change the rating and notes.
+        return LinkedTaskForm if self.object.deadline_id else TaskForm
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        if not self.object.deadline_id:
+            kwargs["student"] = self.request.user
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["deadline"] = self.object.deadline
+        return context
+
+
+class TaskDeleteView(OwnTaskMixin, SuccessMessageMixin, DeleteView):
+    template_name = "dashboard/task_confirm_delete.html"
+    context_object_name = "task"
+    success_url = reverse_lazy("task_list")
+    success_message = "Task deleted."
+
+
+class TaskStatusView(StudentRequiredMixin, View):
+    """Starts, completes or reopens a task. POST only."""
+
+    def post(self, request, pk, action):
+        task = get_object_or_404(Task, pk=pk, student=request.user)
+        if action == "start" and task.status == Task.Status.PENDING:
+            task.start()
+            messages.success(request, f"Started: {task.title}")
+        elif action == "complete" and not task.is_completed:
+            task.complete()
+            messages.success(request, f"Done: {task.title}")
+        elif action == "reopen" and task.is_completed:
+            task.reopen()
+            messages.success(request, f"Reopened: {task.title}")
+        else:
+            messages.error(request, "That action is not possible for this task.")
+        return redirect("task_list")

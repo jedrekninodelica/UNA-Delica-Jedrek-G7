@@ -22,4 +22,11 @@ urlpatterns = [
     # Student: enrollment and deadlines
     path("student/sections/", views.StudentSectionsView.as_view(), name="student_sections"),
     path("student/deadlines/", views.StudentDeadlineListView.as_view(), name="student_deadlines"),
+    path("student/deadlines/<int:pk>/add/", views.TaskFromDeadlineView.as_view(), name="task_from_deadline"),
+    # Student: tasks
+    path("student/tasks/", views.TaskListView.as_view(), name="task_list"),
+    path("student/tasks/new/", views.TaskCreateView.as_view(), name="task_create"),
+    path("student/tasks/<int:pk>/edit/", views.TaskUpdateView.as_view(), name="task_update"),
+    path("student/tasks/<int:pk>/delete/", views.TaskDeleteView.as_view(), name="task_delete"),
+    path("student/tasks/<int:pk>/<str:action>/", views.TaskStatusView.as_view(), name="task_status"),
 ]

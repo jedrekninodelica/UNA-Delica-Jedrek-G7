@@ -1,0 +1,29 @@
+{# One task as a pill card, like the Figma "Task" card. Usage: include "partials/task_row.html" with task=t #}
+<div class="card task-card{% if task.is_completed %} is-past{% endif %}">
+  {% include "partials/icon.html" with name="book" %}
+  <div class="task-card-body">
+    <h3>{{ task.title }}</h3>
+    <p>
+      {% if task.status == "in_progress" %}<span class="type-tag type-quiz">In progress</span>{% endif %}
+      {% if task.is_overdue %}<span class="type-tag type-exam">Overdue</span>{% endif %}
+      {{ task.get_approachability_display }}
+      {% if task.section %}· {{ task.section.course.course_code }}{% else %}· Personal{% endif %}
+      · {% if task.is_completed %}Done {{ task.completed_at|date:"M j" }}{% else %}Due {{ task.due_at|date:"D, M j, g:i A" }}{% endif %}
+    </p>
+    <div class="row-actions row-actions-left">
+      {% if task.status == "pending" %}
+        <form method="post" action="{% url 'task_status' task.pk 'start' %}" class="inline">{% csrf_token %}<button class="btn btn-ghost btn-sm">Start</button></form>
+      {% elif task.is_completed %}
+        <form method="post" action="{% url 'task_status' task.pk 'reopen' %}" class="inline">{% csrf_token %}<button class="btn btn-ghost btn-sm">Reopen</button></form>
+      {% endif %}
+      <a href="{% url 'task_update' task.pk %}" class="btn btn-ghost btn-sm">Edit</a>
+      <a href="{% url 'task_delete' task.pk %}" class="btn btn-ghost btn-sm btn-danger">Delete</a>
+    </div>
+  </div>
+  {% if not task.is_completed %}
+    <form method="post" action="{% url 'task_status' task.pk 'complete' %}" class="inline">
+      {% csrf_token %}
+      <button class="check-btn" title="Mark as done" aria-label="Mark {{ task.title }} as done"></button>
+    </form>
+  {% endif %}
+</div>
