@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Add course{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1 class="center">Add course</h1>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/nonfield_errors.html" %}
+    {% include "partials/field.html" with field=form.course_code %}
+    {% include "partials/field.html" with field=form.course_title %}
+    <div class="actions">
+      <button type="submit" class="btn">Add course</button>
+      <a href="{% url 'section_create' %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit deadline{% else %}Post deadline{% endif %}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1 class="center">{% if object %}Edit deadline{% else %}Post deadline{% endif %}</h1>
+  {% if not form.fields.section.queryset %}
+    <p class="muted center">You need an active section first. <a href="{% url 'section_create' %}">Create a section</a></p>
+  {% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/nonfield_errors.html" %}
+    {% include "partials/field.html" with field=form.section %}
+    {% include "partials/field.html" with field=form.title %}
+    <div class="row-2">
+      {% include "partials/field.html" with field=form.deadline_type %}
+      {% include "partials/field.html" with field=form.due_at %}
+    </div>
+    {% include "partials/field.html" with field=form.description %}
+    <div class="actions">
+      <button type="submit" class="btn">{% if object %}Save changes{% else %}Post deadline{% endif %}</button>
+      <a href="{% if object %}{% url 'section_detail' object.section_id %}{% else %}{% url 'deadline_list' %}{% endif %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

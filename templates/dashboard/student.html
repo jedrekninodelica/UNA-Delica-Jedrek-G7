@@ -9,15 +9,39 @@
 
 <h2 class="section-label">Focus One</h2>
 <section class="card focus-card">
-  <h2>No tasks yet</h2>
-  <p class="muted">Once you join a section and add tasks, UNA will show the single task you should start now.</p>
-  <span class="badge-soon">Coming in the next phase</span>
+  {% if focus_task %}
+    <h2>{{ focus_task.title }}</h2>
+    <p class="muted">Due {{ focus_task.due_at|date:"D, M j, g:i A" }} · {{ focus_task.get_approachability_display }}</p>
+    <a href="{% url 'focus_one' %}" class="btn">Open Focus One</a>
+  {% else %}
+    <h2>No tasks yet</h2>
+    <p class="muted">Add a task or a deadline, and UNA will show the single task you should start now.</p>
+    <a href="{% url 'task_list' %}" class="btn btn-sm">Go to tasks</a>
+  {% endif %}
 </section>
 
 <section class="card stats">
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Sections joined</span></div>
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Pending tasks</span></div>
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Completed this week</span></div>
+  <div class="stat"><span class="stat-num">{{ section_count }}</span><span class="stat-label">Sections joined</span></div>
+  <div class="stat"><span class="stat-num">{{ open_task_count }}</span><span class="stat-label">Open tasks</span></div>
+  <div class="stat"><span class="stat-num">{{ done_this_week }}</span><span class="stat-label">Completed this week</span></div>
+</section>
+
+<section class="card task-card">
+  {% include "partials/icon.html" with name="book" %}
+  <div class="task-card-body">
+    <h3>Tasks</h3>
+    <p>{{ open_task_count }} to do. Rate each one so UNA can rank them.</p>
+  </div>
+  <a href="{% url 'task_list' %}" class="btn btn-sm">Open</a>
+</section>
+
+<section class="card task-card">
+  {% include "partials/icon.html" with name="calendar" %}
+  <div class="task-card-body">
+    <h3>Deadlines</h3>
+    <p>{{ upcoming_count }} upcoming from your sections.</p>
+  </div>
+  <a href="{% url 'student_deadlines' %}" class="btn btn-sm">Open</a>
 </section>
 
 <section class="card task-card">
@@ -26,7 +50,7 @@
     <h3>Join a section</h3>
     <p>Enter the join code from your instructor to see their deadlines.</p>
   </div>
-  <span class="badge-soon">Coming soon</span>
+  <a href="{% url 'student_sections' %}" class="btn btn-sm">Join</a>
 </section>
 
 <section class="card task-card">

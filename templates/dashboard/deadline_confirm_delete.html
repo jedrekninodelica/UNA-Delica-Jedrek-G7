@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Delete deadline{% endblock %}
+{% block content %}
+<div class="card narrow center">
+  <h1>Delete this deadline?</h1>
+  <p>"{{ deadline.title }}" will be removed from {{ deadline.section }}. Students who added it keep it as a personal task. You cannot undo this.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="actions actions-center">
+      <button type="submit" class="btn btn-red">Delete deadline</button>
+      <a href="{% url 'section_detail' deadline.section_id %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

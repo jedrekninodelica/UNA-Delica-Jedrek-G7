@@ -9,9 +9,9 @@
 
 <h2 class="section-label">Overview</h2>
 <section class="card stats">
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Active sections</span></div>
-  <div class="stat"><span class="stat-num">{{ student_count }}</span><span class="stat-label">Registered students</span></div>
-  <div class="stat"><span class="stat-num">0</span><span class="stat-label">Upcoming deadlines</span></div>
+  <div class="stat"><span class="stat-num">{{ section_count }}</span><span class="stat-label">Active sections</span></div>
+  <div class="stat"><span class="stat-num">{{ student_count }}</span><span class="stat-label">Enrolled students</span></div>
+  <div class="stat"><span class="stat-num">{{ upcoming_count }}</span><span class="stat-label">Upcoming deadlines</span></div>
 </section>
 
 <section class="card task-card">
@@ -20,7 +20,7 @@
     <h3>My sections</h3>
     <p>Create a section to get a join code for your students.</p>
   </div>
-  <span class="badge-soon">Coming in the next phase</span>
+  <a href="{% url 'section_list' %}" class="btn btn-sm">Open</a>
 </section>
 
 <section class="card task-card">

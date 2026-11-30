@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ section }}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ section.course.course_code }} · {{ section.section_name }}</h1>
+  <p class="muted">{{ section.course.course_title }}</p>
+
+  <div class="join-code">
+    <span class="stat-label">Join code</span>
+    <span class="join-code-value">{{ section.join_code }}</span>
+    {% if not section.is_active %}<span class="stat-label">Archived: students can no longer join.</span>{% endif %}
+  </div>
+
+  <dl class="details">
+    <dt>Term</dt><dd>{{ section.term }}</dd>
+    <dt>Status</dt><dd>{% if section.is_active %}Active{% else %}Archived{% endif %}</dd>
+    <dt>Students</dt><dd>{{ section.enrollments.count }}</dd>
+  </dl>
+
+  <div class="actions">
+    <a href="{% url 'section_update' section.pk %}" class="btn">Edit</a>
+    <form method="post" action="{% url 'section_archive' section.pk %}" class="inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-ghost">{% if section.is_active %}Archive{% else %}Restore{% endif %}</button>
+    </form>
+    {% if not section.enrollments.exists %}
+      <a href="{% url 'section_delete' section.pk %}" class="btn btn-ghost btn-danger">Delete</a>
+    {% endif %}
+  </div>
+  <p class="small back-link"><a href="{% url 'section_list' %}">Back to my sections</a></p>
+</div>
+
+<div class="section-deadlines">
+  <div class="label-row">
+    <h2 class="section-label">Deadlines</h2>
+    {% if section.is_active %}<a href="{% url 'deadline_create' %}?section={{ section.pk }}" class="btn btn-white btn-sm">Post deadline</a>{% endif %}
+  </div>
+  {% for deadline in upcoming %}
+    {% include "partials/deadline_row.html" with actions=True %}
+  {% empty %}
+    <p class="card task-card muted small">No upcoming deadlines in this section.</p>
+  {% endfor %}
+  {% if past %}
+    <div class="card past-list">
+      <h2>Past</h2>
+      {% for deadline in past %}
+        {% include "partials/deadline_row.html" with actions=True is_past=True %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
