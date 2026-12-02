@@ -3,7 +3,7 @@ from datetime import datetime, time, timedelta
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.messages.views import SuccessMessageMixin
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
@@ -77,7 +77,9 @@ class StudentDashboardView(StudentRequiredMixin, TemplateView):
         my_tasks = Task.objects.filter(student=self.request.user)
         context["open_task_count"] = my_tasks.exclude(status=Task.Status.COMPLETED).count()
         Task.refresh_scores(self.request.user)
-        context["focus_task"] = my_tasks.exclude(status=Task.Status.COMPLETED).first()
+        context["focus_task"] = (
+            my_tasks.exclude(status=Task.Status.COMPLETED).select_related("section__course").first()
+        )
         # This week starts on Monday at midnight (BR-23).
         today = timezone.localdate()
         week_start = timezone.make_aware(datetime.combine(today - timedelta(days=today.weekday()), time.min))
@@ -114,7 +116,7 @@ class OwnSectionMixin(InstructorRequiredMixin):
     """Instructors only reach their own sections. Any other section gives a 404."""
 
     def get_queryset(self):
-        return Section.objects.filter(instructor=self.request.user)
+        return Section.objects.filter(instructor=self.request.user).select_related("course")
 
 
 class SectionListView(OwnSectionMixin, ListView):
@@ -242,12 +244,13 @@ class DeadlineUpdateView(OwnDeadlineMixin, FormErrorMessageMixin, SuccessMessage
         return kwargs
 
     def form_valid(self, form):
-        response = super().form_valid(form)
-        # BR-11: unfinished tasks linked to this deadline get the new due date.
-        # save() also recalculates each task's priority score.
-        for task in self.object.tasks.exclude(status=Task.Status.COMPLETED):
-            task.due_at = self.object.due_at
-            task.save()
+        with transaction.atomic():
+            response = super().form_valid(form)
+            # BR-11: unfinished tasks linked to this deadline get the new due date.
+            # save() also recalculates each task's priority score.
+            for task in self.object.tasks.exclude(status=Task.Status.COMPLETED):
+                task.due_at = self.object.due_at
+                task.save()
         return response
 
     def get_success_url(self):
@@ -287,7 +290,8 @@ class StudentSectionsView(StudentRequiredMixin, FormErrorMessageMixin, FormView)
 
     def form_valid(self, form):
         try:
-            Enrollment.objects.create(student=self.request.user, section=form.section)
+            with transaction.atomic():
+                Enrollment.objects.create(student=self.request.user, section=form.section)
         except IntegrityError:
             messages.error(self.request, "You already joined this section.")
             return redirect("student_sections")
@@ -353,8 +357,9 @@ class TaskCreateView(StudentRequiredMixin, FormErrorMessageMixin, SuccessMessage
 
     def form_valid(self, form):
         form.instance.student = self.request.user
-        response = super().form_valid(form)
-        self.object.log(TaskEvent.Type.CREATED)
+        with transaction.atomic():
+            response = super().form_valid(form)
+            self.object.log(TaskEvent.Type.CREATED)
         return response
 
 
@@ -398,11 +403,12 @@ class TaskFromDeadlineView(StudentRequiredMixin, FormErrorMessageMixin, SuccessM
         task.title = self.deadline.title
         task.due_at = self.deadline.due_at
         try:
-            response = super().form_valid(form)
+            with transaction.atomic():
+                response = super().form_valid(form)
+                self.object.log(TaskEvent.Type.CREATED)
         except IntegrityError:
             messages.error(self.request, "This deadline is already in your tasks.")
             return redirect("task_list")
-        self.object.log(TaskEvent.Type.CREATED)
         return response
 
 
