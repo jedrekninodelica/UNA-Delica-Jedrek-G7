@@ -59,6 +59,14 @@ Closer due dates and easier tasks come first. If two tasks have the same score, 
 `courses`, `sections`, `enrollments`, `deadlines`, `tasks`, and `task_events`, linked with foreign keys as in the ERD.
 Students and sections are many-to-many through `enrollments`.
 
+## Project Development 3: Hardening
+
+- **Custom error pages:** Styled `403.html`, `404.html`, and standalone `500.html` pages when `DEBUG=False`.
+- **Validation and error handling:** Server-side validation with clear error banners on every form, safe handling of `IntegrityError` and `ProtectedError`, and completed tasks cannot be skipped on Focus One.
+- **Data integrity:** Multi-step saves (deadline due-date sync, task creation with event logging, and task status changes) are wrapped in `transaction.atomic()`.
+- **Query optimization:** `select_related` is used on list and dashboard views to avoid N+1 queries.
+- **Automated tests:** Over 100 Django tests covering accounts, CRUD, validation, role/ownership access control, error pages, POST-only endpoints, and atomic rollbacks.
+
 ## Setup
 
 1. Create and activate a virtual environment:
@@ -88,12 +96,19 @@ Students and sections are many-to-many through `enrollments`.
 
 ## Tests
 
+Run the full automated test suite (accounts, core feature, and hardening tests):
+
 ```bash
 python manage.py test --keepdb
 ```
 
-The tests cover the account feature and every core feature rule above.
-`--keepdb` reuses the test database on Supabase, so Django does not ask to delete it on every run.
+Or run without `--keepdb` on a fresh database:
+
+```bash
+python manage.py test
+```
+
+`--keepdb` reuses the test database on Supabase, so Django does not fail trying to drop it while pooled connections are open.
 
 ## Main URLs
 

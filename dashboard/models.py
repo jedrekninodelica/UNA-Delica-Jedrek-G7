@@ -2,7 +2,7 @@ import secrets
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 # No 0/O or 1/I/L, so a join code is easy to read and type.
@@ -191,26 +191,31 @@ class Task(models.Model):
         TaskEvent.objects.create(task=self, event_type=event_type)
 
     def start(self):
-        self.status = self.Status.IN_PROGRESS
-        self.save()
-        self.log(TaskEvent.Type.STARTED)
+        with transaction.atomic():
+            self.status = self.Status.IN_PROGRESS
+            self.save()
+            self.log(TaskEvent.Type.STARTED)
 
     def complete(self):
-        self.status = self.Status.COMPLETED
-        self.completed_at = timezone.now()
-        self.save()
-        self.log(TaskEvent.Type.COMPLETED)
+        with transaction.atomic():
+            self.status = self.Status.COMPLETED
+            self.completed_at = timezone.now()
+            self.save()
+            self.log(TaskEvent.Type.COMPLETED)
 
     def reopen(self):
-        self.status = self.Status.PENDING
-        self.completed_at = None
-        self.save()
-        self.log(TaskEvent.Type.REOPENED)
+        with transaction.atomic():
+            self.status = self.Status.PENDING
+            self.completed_at = None
+            self.save()
+            self.log(TaskEvent.Type.REOPENED)
 
     @classmethod
     def refresh_scores(cls, student):
         """BR-18: urgency changes as time passes, so update the scores of all open tasks."""
         tasks = list(cls.objects.filter(student=student).exclude(status=cls.Status.COMPLETED))
+        if not tasks:
+            return
         for task in tasks:
             task.priority_score = calculate_priority(task.due_at, task.approachability)
         cls.objects.bulk_update(tasks, ["priority_score"])
