@@ -1,7 +1,9 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.template.loader import render_to_string
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -634,3 +636,88 @@ class FocusOneTests(TaskTestCase):
         self.client.force_login(self.instructor)
         self.assertEqual(self.focus().status_code, 403)
         self.assertEqual(self.client.post(reverse("focus_skip", args=[self.easy_soon.pk])).status_code, 403)
+
+
+class HardeningTests(TaskTestCase):
+    """PD3 hardening tests: error pages, POST-only actions, atomic writes, and edge cases."""
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"])
+    def test_custom_404_page_for_unknown_url(self):
+        response = self.client.get("/this-page-does-not-exist/")
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, "Page not found", status_code=404)
+
+    def test_custom_500_template_renders_without_context(self):
+        html = render_to_string("500.html")
+        self.assertIn("Something went wrong", html)
+
+    def test_invalid_record_ids_return_404(self):
+        self.assertEqual(self.client.get(reverse("task_update", args=[999999])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("focus_skip", args=[999999])).status_code, 404)
+        self.client.force_login(self.instructor)
+        self.assertEqual(self.client.get(reverse("section_detail", args=[999999])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("deadline_update", args=[999999])).status_code, 404)
+
+    def test_post_only_actions_reject_get_with_405(self):
+        task = self.make_task()
+        self.assertEqual(self.client.get(reverse("focus_skip", args=[task.pk])).status_code, 405)
+        self.assertEqual(self.client.get(reverse("task_status", args=[task.pk, "start"])).status_code, 405)
+        self.client.force_login(self.instructor)
+        self.assertEqual(self.client.get(reverse("section_archive", args=[self.section.pk])).status_code, 405)
+
+    def test_cannot_skip_completed_task(self):
+        task = self.make_task()
+        task.complete()
+        response = self.client.post(reverse("focus_skip", args=[task.pk]), follow=True)
+        self.assertContains(response, "Completed tasks cannot be skipped.")
+        self.assertFalse(task.events.filter(event_type=TaskEvent.Type.SKIPPED).exists())
+
+    def test_skip_shows_feedback_and_avoids_duplicate_session_ids(self):
+        task = self.make_task(title="Quiz review")
+        response = self.client.post(reverse("focus_skip", args=[task.pk]), follow=True)
+        self.assertContains(response, "Skipped for now: Quiz review")
+        self.client.post(reverse("focus_skip", args=[task.pk]))
+        self.assertEqual(self.client.session["skipped_tasks"].count(task.pk), 1)
+
+    def test_invalid_form_submission_shows_error_banner(self):
+        response = self.client.post(reverse("task_create"), {})
+        self.assertContains(response, "Please fix the errors below.")
+        self.assertContains(response, "This field is required")
+
+    def test_atomic_task_complete_rolls_back_on_log_failure(self):
+        task = self.make_task()
+        with patch.object(Task, "log", side_effect=RuntimeError("log failed")):
+            with self.assertRaises(RuntimeError):
+                task.complete()
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.PENDING)
+        self.assertIsNone(task.completed_at)
+
+    def test_atomic_deadline_update_rolls_back_on_linked_task_failure(self):
+        task = self.make_task(deadline=self.deadline, section=self.section, due_at=self.deadline.due_at)
+        old_due = self.deadline.due_at
+        new_due = in_days(10)
+        self.client.force_login(self.instructor)
+        data = {
+            "section": self.section.pk,
+            "title": self.deadline.title,
+            "deadline_type": self.deadline.deadline_type,
+            "due_at": new_due.strftime("%Y-%m-%dT%H:%M"),
+            "description": "",
+        }
+        with patch.object(Task, "save", side_effect=RuntimeError("task save failed")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(reverse("deadline_update", args=[self.deadline.pk]), data)
+        self.deadline.refresh_from_db()
+        task.refresh_from_db()
+        self.assertEqual(self.deadline.due_at, old_due)
+        self.assertEqual(task.due_at, old_due)
+
+    def test_section_list_preloads_course_without_extra_queries(self):
+        for i in range(3):
+            course = Course.objects.create(course_code=f"CS10{i}", course_title=f"Course {i}")
+            Section.objects.create(course=course, instructor=self.instructor, section_name="A1", term="S1 AY2627")
+        self.client.force_login(self.instructor)
+        with self.assertNumQueries(3):
+            response = self.client.get(reverse("section_list"))
+        self.assertEqual(response.status_code, 200)

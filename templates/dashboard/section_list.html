@@ -14,7 +14,7 @@
       <h3>{{ section.course.course_code }} · {{ section.section_name }}</h3>
       <p>{{ section.course.course_title }} · {{ section.term }}</p>
     </div>
-    <span class="badge-soon">{% if section.is_active %}{{ section.enrollments.count }} student{{ section.enrollments.count|pluralize }}{% else %}Archived{% endif %}</span>
+    <span class="badge-soon">{% if section.is_active %}{{ section.student_count }} student{{ section.student_count|pluralize }}{% else %}Archived{% endif %}</span>
   </a>
 {% empty %}
   <div class="card focus-card">
