@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<div class="card narrow center">
+  <h1>Page not found</h1>
+  <p>The page or record you are looking for does not exist or is not available.</p>
+  {% if user.is_authenticated %}
+    <a class="btn" href="{% url 'dashboard' %}">Go to my dashboard</a>
+  {% else %}
+    <a class="btn" href="{% url 'login' %}">Go to log in</a>
+  {% endif %}
+</div>
+{% endblock %}

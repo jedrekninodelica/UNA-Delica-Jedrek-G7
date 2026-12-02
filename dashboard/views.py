@@ -3,6 +3,8 @@ from datetime import datetime, time, timedelta
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.messages.views import SuccessMessageMixin
+from django.db import IntegrityError
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -55,6 +57,14 @@ class StudentRequiredMixin(RoleRequiredMixin):
     required_role = CustomUser.Role.STUDENT
 
 
+class FormErrorMessageMixin:
+    """Shows a clear error banner whenever a form fails server-side validation."""
+
+    def form_invalid(self, form):
+        messages.error(self.request, "Please fix the errors below.")
+        return super().form_invalid(form)
+
+
 class StudentDashboardView(StudentRequiredMixin, TemplateView):
     template_name = "dashboard/student.html"
 
@@ -93,7 +103,7 @@ class InstructorDashboardView(InstructorRequiredMixin, TemplateView):
 # ---------- Instructor: courses and sections ----------
 
 
-class CourseCreateView(InstructorRequiredMixin, SuccessMessageMixin, CreateView):
+class CourseCreateView(InstructorRequiredMixin, FormErrorMessageMixin, SuccessMessageMixin, CreateView):
     form_class = CourseForm
     template_name = "dashboard/course_form.html"
     success_url = reverse_lazy("section_create")
@@ -122,7 +132,7 @@ class SectionDetailView(OwnSectionMixin, DetailView):
         return context
 
 
-class SectionCreateView(InstructorRequiredMixin, SuccessMessageMixin, CreateView):
+class SectionCreateView(InstructorRequiredMixin, FormErrorMessageMixin, SuccessMessageMixin, CreateView):
     form_class = SectionForm
     template_name = "dashboard/section_form.html"
     success_message = "Section created. Share the join code with your students."
@@ -141,7 +151,7 @@ class SectionCreateView(InstructorRequiredMixin, SuccessMessageMixin, CreateView
         return reverse("section_detail", args=[self.object.pk])
 
 
-class SectionUpdateView(OwnSectionMixin, SuccessMessageMixin, UpdateView):
+class SectionUpdateView(OwnSectionMixin, FormErrorMessageMixin, SuccessMessageMixin, UpdateView):
     form_class = SectionForm
     template_name = "dashboard/section_form.html"
     success_message = "Section updated."
@@ -174,8 +184,13 @@ class SectionDeleteView(OwnSectionMixin, DeleteView):
         if self.object.enrollments.exists():
             messages.error(self.request, "This section has students, so it cannot be deleted. Archive it instead.")
             return redirect("section_detail", pk=self.object.pk)
+        try:
+            response = super().form_valid(form)
+        except ProtectedError:
+            messages.error(self.request, "This section has students, so it cannot be deleted. Archive it instead.")
+            return redirect("section_detail", pk=self.object.pk)
         messages.success(self.request, "Section deleted.")
-        return super().form_valid(form)
+        return response
 
 
 # ---------- Instructor: deadlines ----------
@@ -197,7 +212,7 @@ class DeadlineListView(OwnDeadlineMixin, ListView):
         return context
 
 
-class DeadlineCreateView(InstructorRequiredMixin, SuccessMessageMixin, CreateView):
+class DeadlineCreateView(InstructorRequiredMixin, FormErrorMessageMixin, SuccessMessageMixin, CreateView):
     form_class = DeadlineForm
     template_name = "dashboard/deadline_form.html"
     success_message = "Deadline posted. Students in the section can see it now."
@@ -216,7 +231,7 @@ class DeadlineCreateView(InstructorRequiredMixin, SuccessMessageMixin, CreateVie
         return reverse("section_detail", args=[self.object.section_id])
 
 
-class DeadlineUpdateView(OwnDeadlineMixin, SuccessMessageMixin, UpdateView):
+class DeadlineUpdateView(OwnDeadlineMixin, FormErrorMessageMixin, SuccessMessageMixin, UpdateView):
     form_class = DeadlineForm
     template_name = "dashboard/deadline_form.html"
     success_message = "Deadline updated."
@@ -251,7 +266,7 @@ class DeadlineDeleteView(OwnDeadlineMixin, SuccessMessageMixin, DeleteView):
 # ---------- Student: enrollment and deadlines ----------
 
 
-class StudentSectionsView(StudentRequiredMixin, FormView):
+class StudentSectionsView(StudentRequiredMixin, FormErrorMessageMixin, FormView):
     """Lists the sections a student joined, with the join code form on top."""
 
     form_class = JoinSectionForm
@@ -271,7 +286,11 @@ class StudentSectionsView(StudentRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
-        Enrollment.objects.create(student=self.request.user, section=form.section)
+        try:
+            Enrollment.objects.create(student=self.request.user, section=form.section)
+        except IntegrityError:
+            messages.error(self.request, "You already joined this section.")
+            return redirect("student_sections")
         messages.success(self.request, f"You joined {form.section}.")
         return super().form_valid(form)
 
@@ -319,7 +338,7 @@ class TaskListView(OwnTaskMixin, ListView):
         return context
 
 
-class TaskCreateView(StudentRequiredMixin, SuccessMessageMixin, CreateView):
+class TaskCreateView(StudentRequiredMixin, FormErrorMessageMixin, SuccessMessageMixin, CreateView):
     """Creates a personal task."""
 
     form_class = TaskForm
@@ -339,7 +358,7 @@ class TaskCreateView(StudentRequiredMixin, SuccessMessageMixin, CreateView):
         return response
 
 
-class TaskFromDeadlineView(StudentRequiredMixin, SuccessMessageMixin, CreateView):
+class TaskFromDeadlineView(StudentRequiredMixin, FormErrorMessageMixin, SuccessMessageMixin, CreateView):
     """Adds an instructor's deadline to the student's tasks. The student only gives a rating and notes."""
 
     form_class = LinkedTaskForm
@@ -378,12 +397,16 @@ class TaskFromDeadlineView(StudentRequiredMixin, SuccessMessageMixin, CreateView
         task.section = self.deadline.section
         task.title = self.deadline.title
         task.due_at = self.deadline.due_at
-        response = super().form_valid(form)
+        try:
+            response = super().form_valid(form)
+        except IntegrityError:
+            messages.error(self.request, "This deadline is already in your tasks.")
+            return redirect("task_list")
         self.object.log(TaskEvent.Type.CREATED)
         return response
 
 
-class TaskUpdateView(OwnTaskMixin, SuccessMessageMixin, UpdateView):
+class TaskUpdateView(OwnTaskMixin, FormErrorMessageMixin, SuccessMessageMixin, UpdateView):
     template_name = "dashboard/task_form.html"
     success_url = reverse_lazy("task_list")
     success_message = "Task updated."
@@ -479,8 +502,13 @@ class FocusSkipView(StudentRequiredMixin, View):
 
     def post(self, request, pk):
         task = get_object_or_404(Task, pk=pk, student=request.user)
+        if task.is_completed:
+            messages.error(request, "Completed tasks cannot be skipped.")
+            return redirect("focus_one")
         task.log(TaskEvent.Type.SKIPPED)  # BR-20
         skipped = request.session.get("skipped_tasks", [])
-        skipped.append(task.pk)
+        if task.pk not in skipped:
+            skipped.append(task.pk)
         request.session["skipped_tasks"] = skipped
+        messages.info(request, f"Skipped for now: {task.title}")
         return redirect("focus_one")
