@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.messages.views import SuccessMessageMixin
 from django.db import IntegrityError, transaction
+from django.db.models import Count
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
@@ -122,6 +123,9 @@ class OwnSectionMixin(InstructorRequiredMixin):
 class SectionListView(OwnSectionMixin, ListView):
     template_name = "dashboard/section_list.html"
     context_object_name = "sections"
+
+    def get_queryset(self):
+        return super().get_queryset().annotate(student_count=Count("enrollments"))
 
 
 class SectionDetailView(OwnSectionMixin, DetailView):
