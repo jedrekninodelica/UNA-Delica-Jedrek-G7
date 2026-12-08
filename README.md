@@ -67,6 +67,33 @@ Students and sections are many-to-many through `enrollments`.
 - **Query optimization:** `select_related` is used on list and dashboard views to avoid N+1 queries.
 - **Automated tests:** Over 100 Django tests covering accounts, CRUD, validation, role/ownership access control, error pages, POST-only endpoints, and atomic rollbacks.
 
+## Project Development 4: Deployment
+
+- **Live Deployment:** https://una-reminders.onrender.com
+- **Hosting:** Render (Web Service deployed from `main`, Singapore region)
+- **Database:** PostgreSQL hosted on Supabase (Session pooler)
+
+> Note: Render's free tier sleeps after inactivity, so the first page load may take 30–50 seconds.
+
+### Test Accounts
+
+| Role | Username | Password |
+|---|---|---|
+| Student | `student1` | `jeddelica123` |
+| Instructor | `instructor1` | `jeddelica123` |
+
+### Deployment Steps
+
+1. Added `gunicorn` (production WSGI server) and `whitenoise` (static file serving when `DEBUG=False`) to `requirements.txt`.
+2. Updated `una/settings.py` with `WhiteNoiseMiddleware`, `CompressedStaticFilesStorage`, `CSRF_TRUSTED_ORIGINS`, and `SECURE_PROXY_SSL_HEADER`.
+3. Added `build.sh` to install dependencies, run `python manage.py collectstatic --no-input`, and apply database migrations (`python manage.py migrate`).
+4. Merged the deployment settings into `develop` and then into `main`.
+5. Created a free Render Web Service connected to this GitHub repository on the `main` branch (Singapore region) with:
+   - **Build Command:** `./build.sh`
+   - **Start Command:** `gunicorn una.wsgi:application`
+6. Set environment variables on Render: `PYTHON_VERSION=3.13.7`, `DEBUG=False`, `SECRET_KEY`, `DATABASE_URL` (Supabase Session pooler URI), `DB_SSL_REQUIRE=True`, `ALLOWED_HOSTS=una-reminders.onrender.com`, and `CSRF_TRUSTED_ORIGINS=https://una-reminders.onrender.com`.
+7. Verified the live HTTPS site in an incognito window: static files/CSS, custom 404 page, login, and the Focus One workflow.
+
 ## Setup
 
 1. Create and activate a virtual environment:
